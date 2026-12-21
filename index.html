@@ -136,9 +136,11 @@ h1,h2,h3{line-height:1.08;margin:0}
   <div class="panel"><h3>Cartes révisées, 30 derniers jours</h3><div class="bars" id="bars30"></div></div>
   <div class="panel"><h3>À réviser dans les 14 prochains jours</h3><div class="bars blue" id="fore"></div></div>
   <div class="panel"><h3>État de tes cartes</h3><div class="states" id="states"></div><div class="states-l" id="statesL"></div><p class="note">Une carte devient « mûre » quand son intervalle dépasse 21 jours.</p></div>
+  <div class="panel" id="diag"><h3>Diagnostic du son</h3><p class="note" style="margin:0 0 12px">Monte le volume « Multimédia » du téléphone, puis lance le test. Fais une capture d'écran du résultat si le son ne marche pas.</p>
+  <button class="btn" id="dgGo">Lancer le test du son</button><pre id="dgOut" style="white-space:pre-wrap;font-size:13px;background:var(--bg);border-radius:12px;padding:10px;margin:12px 0 0" class="hide"></pre></div>
   <div class="panel" id="backup"><h3>Sauvegarde</h3><p class="note" style="margin:0 0 12px">Tes decks et ta progression sont enregistrés uniquement sur ce téléphone. Exporte une sauvegarde de temps en temps (vers Google Drive par exemple) pour ne rien perdre si tu changes de téléphone.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bkExp">Exporter une sauvegarde</button><button class="btn ghost" id="bkImp" style="background:var(--bg)">Restaurer une sauvegarde</button></div><input type="file" id="bkFile" class="hide"></div>
-  <p style="text-align:center;font-size:13px;color:var(--mut);margin:18px 0">Kioku · version du 21/12/2026 à 15:50</p>
+  <p style="text-align:center;font-size:13px;color:var(--mut);margin:18px 0">Kioku · version du 21/12/2026 à 15:55</p>
 </main>
 
 <style>
@@ -277,6 +279,7 @@ if ('serviceWorker' in navigator) addEventListener('load', async () => {
   } catch (e) { }
 });
 document.getElementById('upd').onclick = () => location.reload();
+document.getElementById('dgGo').onclick = () => window.KiokuDiag && window.KiokuDiag(document.getElementById('dgOut'));
 // Bouton d'installation (Chrome Android)
 let deferred = null;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;

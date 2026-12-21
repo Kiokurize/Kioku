@@ -508,6 +508,53 @@ function autoAudio(side) {
   speakSide(side, true);
 }
 
+// Diagnostic du son (onglet Stats de la version installée)
+window.KiokuDiag = async out => {
+  out.classList.remove('hide');
+  const lines = []; const log = t => { lines.push(t); out.textContent = lines.join('\n'); };
+  log('Version : ' + (document.body.innerText.match(/version du [^\n]*/) || ['?'])[0]);
+  // 1. bip généré
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+    await ac.resume(); const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = 660; g.gain.value = 0.2; o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.4);
+    log('1. Bip de test : envoyé (état ' + ac.state + ')');
+  } catch (e) { log('1. Bip de test : ERREUR ' + (e.name || e)); }
+  await sleep(700);
+  // 2. un fichier audio des decks
+  let found = null;
+  for (const id in S.decks) {
+    try { await loadNotes(id); } catch (e) { }
+    const m = S.media[id] || {};
+    const n = Object.keys(m).find(k => /\.(mp3|ogg|oga|opus|wav|m4a|aac|flac|webm|spx)$/i.test(k));
+    if (n) { found = { deck: id, name: n, id: m[n] }; break; }
+  }
+  if (!found) log('2. Aucun fichier audio trouvé dans tes decks importés.');
+  else {
+    log('2. Fichier : ' + found.name);
+    try {
+      const url = mediaUrl(found.id);
+      log('   adresse : ' + (url ? url.slice(0, 40) : 'AUCUNE'));
+      const buf = await (await fetch(url)).arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(16, buf.byteLength));
+      log('   taille : ' + buf.byteLength + ' octets, format détecté : ' + (sniffAudio(head) || 'inconnu') + ', début : ' + [...head.slice(0, 8)].map(x => x.toString(16).padStart(2, '0')).join(' '));
+      const type = sniffAudio(head) || 'audio/mpeg';
+      const a = new Audio(URL.createObjectURL(new Blob([buf], { type })));
+      a.onerror = () => log('   erreur de lecture : code ' + (a.error && a.error.code) + ' ' + ((a.error && a.error.message) || ''));
+      await a.play();
+      await sleep(1200);
+      log('   lecture : durée ' + (isFinite(a.duration) ? a.duration.toFixed(2) + ' s' : a.duration) + ', position ' + a.currentTime.toFixed(2) + ' s, volume ' + a.volume + ', muet ' + a.muted + ', support ' + (a.canPlayType(type) || 'non'));
+    } catch (e) { log('   ERREUR : ' + ((e && (e.name + ' ' + (e.message || ''))) || e)); }
+  }
+  // 3. voix
+  try {
+    const vs = await voices();
+    log('3. Voix : ' + vs.length + ' disponibles, japonaise : ' + (vs.find(v => v.lang.toLowerCase().startsWith('ja')) ? 'oui' : 'non'));
+    say('テストです', 'ja-JP');
+  } catch (e) { log('3. Voix : ERREUR ' + (e.name || e)); }
+  log('\nAs-tu entendu : 1. un bip ? 2. le son du deck ? 3. une voix japonaise ?');
+};
+
 // ---------------------------------------------------------------------
 //  Session de révision
 // ---------------------------------------------------------------------
