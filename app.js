@@ -419,10 +419,40 @@ function paint(html, model, deckId) {
   if (!sh._k) { sh._k = 1; sh.addEventListener('click', e => { const s = e.target.closest && e.target.closest('.snd'); if (s) { e.stopPropagation(); if (s.dataset.say) say(s.dataset.say, s.dataset.lang || langFor(s.dataset.say, deckId)); else playSnd(s.dataset.snd, deckId); } }); }
 }
 let audio;
-function playSnd(name, deckId) {
+// Reconnaît le vrai format d'un fichier audio d'après ses premiers octets (Android en a besoin pour le lire)
+function sniffAudio(b) {
+  const t = (i, str) => [...str].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (t(0, 'ID3') || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'audio/mpeg';
+  if (t(0, 'OggS')) return 'audio/ogg';
+  if (t(0, 'RIFF')) return 'audio/wav';
+  if (t(4, 'ftyp')) return 'audio/mp4';
+  if (t(0, 'fLaC')) return 'audio/flac';
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'audio/webm';
+  return '';
+}
+const sndCache = new Map();
+async function playSnd(name, deckId) {
   const id = (S.media[deckId || SES?.cur?.deck] || {})[name];
   if (!id) return;
-  try { audio && audio.pause(); audio = new Audio(mediaUrl(id)); audio.play().catch(() => { }); } catch (e) { }
+  try { audio && audio.pause(); } catch (e) { }
+  try {
+    let url = mediaUrl(id);
+    if (LOCAL) {
+      if (!sndCache.has(id)) {
+        const buf = await (await fetch(url)).arrayBuffer();
+        if (!buf.byteLength) throw { name: 'fichier vide' };
+        const ext = (name.split('.').pop() || '').toLowerCase();
+        const type = sniffAudio(new Uint8Array(buf, 0, Math.min(16, buf.byteLength))) || MIME[ext] || 'audio/mpeg';
+        sndCache.set(id, URL.createObjectURL(new Blob([buf], { type })));
+      }
+      url = sndCache.get(id);
+    }
+    audio = new Audio(url);
+    await audio.play();
+  } catch (e) {
+    console.warn('son', name, e);
+    toast(`Impossible de lire « ${name} » (${(e && (e.name || e.message)) || 'erreur'})`);
+  }
 }
 const soundsIn = html => [...String(html).matchAll(/\[sound:([^\]]+)\]/g)].map(m => m[1]);
 const JA = /[\u3040-\u30ff\u3400-\u9fff]/;
@@ -725,7 +755,7 @@ function getSQL() {
   })();
   return sqlPromise;
 }
-const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', webm: 'video/webm' };
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', spx: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', mp4: 'video/mp4', webm: 'video/webm' };
 
 function importMenu() {
   if (!S.loaded) return toast('Patiente, tes données se chargent…');
