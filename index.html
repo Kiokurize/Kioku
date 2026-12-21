@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kioku</title>
+<meta name="claude:search" content="Kioku est une appli de flashcards à répétition espacée, compatible avec les paquets Anki (.apkg). On importe ses decks avec leur progression, on révise carte par carte avec quatre boutons de réponse, et on suit sa série de jours, une carte de chaleur et des statistiques. Interface colorée pensée pour le téléphone, alternative à Anki ou AnkiDroid.">
+<meta name="theme-color" content="#ff5a1f">
+<link rel="stylesheet" href="fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1114);--ink:light-dark(#14161a,#eef0f3);--mut:light-dark(#6a717c,#98a1ad);--card:light-dark(#f3f4f6,#1a1d22);--line:light-dark(#e4e6ea,#2a2e35);--acc:#ff5a1f;--acc2:light-dark(#fff1ea,#3a1b10);--new:#3b82f6;--lrn:#e5484d;--rev:#22b573;--hard:#f59e0b;--r:18px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select{font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+h1,h2,h3{line-height:1.08;margin:0}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.btn{background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 20px;font-weight:700;transition:transform .12s}
+.btn:active{transform:scale(.96)}.btn.ghost{background:var(--card);color:var(--ink)}.btn.hot{background:var(--acc);color:#fff}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{padding:calc(14px + env(safe-area-inset-top)) 0 8px;display:flex;align-items:center;justify-content:space-between}
+#top .logo{font-weight:800;font-size:22px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+#top .logo i{width:26px;height:26px;border-radius:8px;background:var(--acc);display:grid;place-items:center;color:#fff;font:700 15px "Noto Sans JP";font-style:normal}
+#sync{font-size:13px;color:var(--mut);display:flex;align-items:center;gap:6px}
+#sync b{width:8px;height:8px;border-radius:50%;background:var(--rev)}#sync.busy b{background:var(--hard);animation:pulse 1s infinite}#sync.off b{background:var(--lrn)}
+@keyframes pulse{50%{opacity:.3}}
+#banner{background:var(--acc2);border-radius:12px;padding:10px 14px;font-size:14px;margin:6px 0}
+</style>
+<div class="wrap">
+  <header id="top"><div class="logo"><i>記</i>Kioku</div><div id="sync"><b></b><span>Chargement…</span></div></header>
+  <div id="banner" class="hide"></div>
+</div>
+
+<style>
+#hero{background:var(--acc);color:#fff;margin:8px 0 0;border-radius:28px;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;position:relative;overflow:hidden}
+#hero::after{content:"";position:absolute;right:-60px;bottom:-80px;width:240px;height:240px;border-radius:50%;background:rgba(255,255,255,.12)}
+#hero .streak{display:flex;align-items:center;gap:12px}
+#hero .flame{width:58px;height:58px;flex:none}
+#hero .num{font-size:52px;font-weight:800;line-height:1;letter-spacing:-.03em}
+#hero .lbl{font-size:15px;opacity:.92}
+#hero .sub{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;position:relative;z-index:1}
+#hero .sub p{margin:0;font-weight:500}
+#hero .btn{background:#fff;color:#c2360a}
+.ring{width:96px;height:96px;position:relative;z-index:1}
+.ring svg{transform:rotate(-90deg)}
+.ring span{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:20px;text-align:center;line-height:1.05}
+.ring small{display:block;font-size:11px;font-weight:500;opacity:.9}
+.week{display:flex;gap:6px;grid-column:1/-1;position:relative;z-index:1}
+.week div{flex:1;text-align:center;font-size:12px;opacity:.95}
+.week i{display:block;height:28px;border-radius:9px;background:rgba(255,255,255,.22);margin-bottom:4px;display:grid;place-items:center}
+.week i.on{background:#fff}.week i.on svg{display:block}.week i svg{display:none;width:16px;height:16px}
+.week .today i{outline:2px solid #fff;outline-offset:2px}
+.week .fut{opacity:.5}
+</style>
+<main class="wrap" id="v-home">
+  <section id="hero">
+    <div class="streak">
+      <svg class="flame" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4c4 10 16 16 16 32a16 16 0 0 1-32 0c0-8 4-13 8-17 0 6 3 9 6 10-2-9 0-18 2-25z" fill="#fff"/><path d="M32 30c3 5 8 8 8 15a8 8 0 0 1-16 0c0-5 3-8 5-10 0 3 1 5 3 5-1-4-1-7 0-10z" fill="#ffb199"/></svg>
+      <div><div class="num" id="streakNum">0</div><div class="lbl" id="streakLbl">jour de série</div></div>
+    </div>
+    <div class="ring" id="dayRing"></div>
+    <div class="week" id="week"></div>
+    <div class="sub"><p id="todayMsg">Chargement de tes decks…</p><button class="btn" id="studyAll">Tout réviser</button></div>
+  </section>
+
+<style>
+.sec{display:flex;justify-content:space-between;align-items:center;margin:26px 0 10px}
+.sec h2{font-size:22px;letter-spacing:-.01em}
+.decks{display:grid;gap:10px}
+.deck{display:grid;grid-template-columns:6px minmax(0,1fr) auto;align-items:center;gap:12px;background:var(--card);border-radius:var(--r);padding:12px 6px 12px 0;overflow:hidden;transition:transform .12s}
+.deck:active{transform:scale(.985)}
+.deck .bar{align-self:stretch;border-radius:0 6px 6px 0}
+.deck .nm{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deck .nm small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
+.deck .cnt{display:flex;gap:6px;font-weight:800;font-size:15px}
+.deck .cnt span{min-width:30px;text-align:center;border-radius:9px;padding:3px 6px}
+.c-n{color:var(--new)}.c-l{color:var(--lrn)}.c-r{color:var(--rev)}.c-z{color:var(--mut);opacity:.5}
+.deck .more{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mut)}
+.deck .go{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;padding:0;border-radius:12px}
+.empty{background:var(--card);border-radius:24px;padding:24px;text-align:left}
+.empty h3{font-size:20px;margin-bottom:8px}.empty ol{padding-left:20px;margin:8px 0 16px;color:var(--mut)}
+.legend{font-size:13px;color:var(--mut);display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
+.legend b{font-weight:800}
+</style>
+  <div class="sec"><h2>Mes decks</h2><button class="btn ghost" id="importBtn">+ Importer</button></div>
+  <div class="decks" id="decks"></div>
+  <div class="legend"><span><b class="c-n">bleu</b> nouvelles</span><span><b class="c-l">rouge</b> en apprentissage</span><span><b class="c-r">vert</b> à réviser</span></div>
+  <input type="file" id="file" class="hide">
+</main>
+
+<style>
+#v-stats h1{font-size:34px;letter-spacing:-.02em;margin:14px 0 6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--card);border-radius:var(--r);padding:14px}
+.kpi b{display:block;font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.kpi span{font-size:13px;color:var(--mut)}
+.kpi.hot{background:var(--acc);color:#fff}.kpi.hot span{color:#fff;opacity:.9}
+.panel{background:var(--card);border-radius:var(--r);padding:16px;margin:12px 0}
+.panel h3{font-size:17px;margin-bottom:12px}
+.panel p.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,1fr);gap:3px;overflow-x:auto;padding-bottom:4px}
+.heat i{width:13px;height:13px;border-radius:3px;background:var(--line)}
+.heat i.l1{background:#ffd2bf}.heat i.l2{background:#ff9f78}.heat i.l3{background:#ff6a33}.heat i.l4{background:#c93a08}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px}
+.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.bars i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--acc);min-height:2px}
+.bars.blue i{background:var(--new)}
+.bars small{font-size:10px;color:var(--mut);height:12px}
+.states{display:flex;height:22px;border-radius:8px;overflow:hidden;background:var(--line)}
+.states i{height:100%}
+.states-l{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin-top:10px}
+.states-l span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c)}
+</style>
+<main class="wrap hide" id="v-stats">
+  <h1 id="statsTitle">Tes statistiques</h1>
+  <select id="statsDeck" aria-label="Deck"></select>
+  <div class="kpis" id="kpis"></div>
+  <div class="panel"><h3>Ton activité sur 6 mois</h3><div class="heat" id="heat"></div></div>
+  <div class="panel"><h3>Cartes révisées, 30 derniers jours</h3><div class="bars" id="bars30"></div></div>
+  <div class="panel"><h3>À réviser dans les 14 prochains jours</h3><div class="bars blue" id="fore"></div></div>
+  <div class="panel"><h3>État de tes cartes</h3><div class="states" id="states"></div><div class="states-l" id="statesL"></div><p class="note">Une carte devient « mûre » quand son intervalle dépasse 21 jours.</p></div>
+  <div class="panel" id="backup"><h3>Sauvegarde</h3><p class="note" style="margin:0 0 12px">Tes decks et ta progression sont enregistrés uniquement sur ce téléphone. Exporte une sauvegarde de temps en temps (vers Google Drive par exemple) pour ne rien perdre si tu changes de téléphone.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bkExp">Exporter une sauvegarde</button><button class="btn ghost" id="bkImp" style="background:var(--bg)">Restaurer une sauvegarde</button></div><input type="file" id="bkFile" class="hide"></div>
+</main>
+
+<style>
+#nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;gap:8px;padding:8px 16px calc(8px + env(safe-area-inset-bottom));z-index:5}
+#nav button{flex:0 1 180px;border-radius:14px;font-weight:700;color:var(--mut);display:flex;align-items:center;justify-content:center;gap:8px}
+#nav button.on{background:var(--card);color:var(--ink)}
+#nav svg{width:20px;height:20px}
+</style>
+<nav id="nav">
+  <button data-v="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="14" height="16" rx="3"/><path d="M7 3h11a3 3 0 0 1 3 3v11"/></svg>Decks</button>
+  <button data-v="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</button>
+</nav>
+
+<style>
+#study{position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#study .bar{display:flex;align-items:center;gap:10px;padding:8px 12px}
+#study .x{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}
+#study .x svg{width:22px;height:22px}
+.prog{flex:1;height:12px;background:var(--card);border-radius:8px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--rev);border-radius:8px;transition:width .35s}
+.qc{display:flex;gap:10px;justify-content:center;font-weight:800;font-size:15px;padding:0 0 4px}
+.qc span{padding:0 4px;border-bottom:3px solid transparent}.qc span.cur{border-color:currentColor}
+#combo{position:absolute;right:16px;top:calc(64px + env(safe-area-inset-top));font-weight:800;color:var(--acc);font-size:15px;opacity:0;transition:opacity .2s}
+#combo.on{opacity:1}
+#cardBox{flex:1;overflow:auto;padding:8px 16px 16px;display:flex;flex-direction:column}
+#cardHost{flex:1;background:var(--card);border-radius:24px;min-height:200px;contain:paint;overflow:auto;cursor:pointer}
+#cardHost.in{animation:cardIn .28s ease-out}
+@keyframes cardIn{from{transform:translateY(14px) scale(.98);opacity:0}}
+#answer{padding:10px 12px 14px;display:grid;gap:8px}
+#showBtn{width:100%;min-height:58px;font-size:18px}
+#grades{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#grades button{border-radius:16px;min-height:64px;color:#fff;font-weight:800;font-size:15px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .1s}
+#grades button:active{transform:scale(.93)}
+#grades small{font-weight:500;font-size:12px;opacity:.92}
+#grades [data-e="1"]{background:var(--lrn)}#grades [data-e="2"]{background:var(--hard)}#grades [data-e="3"]{background:var(--rev)}#grades [data-e="4"]{background:var(--new)}
+#undo{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(150px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);border-radius:20px;padding:6px 14px;font-size:14px;font-weight:700;min-height:36px;opacity:0;pointer-events:none;transition:opacity .2s}
+#undo.on{opacity:.9;pointer-events:auto}
+.wait{flex:1;display:grid;place-items:center;text-align:center;padding:24px}
+.wait h2{font-size:26px;margin-bottom:8px}.wait p{color:var(--mut);margin:0 0 18px}
+.pop{position:fixed;pointer-events:none;font-weight:800;font-size:22px;color:var(--rev);animation:pop .7s ease-out forwards;z-index:20}
+@keyframes pop{to{transform:translateY(-60px);opacity:0}}
+</style>
+<section id="study" class="hide" aria-label="Révision">
+  <div class="bar">
+    <button class="x" id="closeStudy" aria-label="Quitter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div class="prog"><i id="progI"></i></div>
+    <button class="x" id="speak" aria-label="Lire à voix haute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button>
+  </div>
+  <div class="qc" id="qc"></div>
+  <div id="combo"></div>
+  <div id="cardBox"><div id="cardHost" role="button" tabindex="0" aria-label="Carte, touche pour retourner"></div></div>
+  <div id="answer">
+    <button class="btn" id="showBtn">Afficher la réponse</button>
+    <div id="grades" class="hide">
+      <button data-e="1">À revoir<small></small></button>
+      <button data-e="2">Difficile<small></small></button>
+      <button data-e="3">Correct<small></small></button>
+      <button data-e="4">Facile<small></small></button>
+    </div>
+  </div>
+  <button id="undo">↶ Annuler</button>
+  <div class="wait hide" id="waitBox"><div><h2>Petite pause</h2><p id="waitMsg"></p><button class="btn ghost" id="aheadBtn">Continuer quand même</button></div></div>
+</section>
+
+<style>
+#done{position:fixed;inset:0;background:var(--acc);color:#fff;z-index:15;display:grid;place-items:center;padding:24px;text-align:center;overflow:auto}
+#done h2{font-size:40px;letter-spacing:-.02em;margin:10px 0 6px}
+#done p{margin:0 0 20px;font-size:17px;opacity:.95}
+#done .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 auto 22px;max-width:420px}
+#done .tiles div{background:rgba(255,255,255,.16);border-radius:16px;padding:12px 6px}
+#done .tiles b{display:block;font-size:26px;font-weight:800}
+#done .tiles span{font-size:13px}
+#done .bigflame{width:120px;height:120px;animation:bounce .9s ease-out}
+@keyframes bounce{0%{transform:scale(.3)}60%{transform:scale(1.15)}100%{transform:scale(1)}}
+#done .btn{background:#fff;color:#c2360a;min-width:200px}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:16}
+</style>
+<section id="done" class="hide">
+  <div>
+    <svg class="bigflame" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 4c4 10 16 16 16 32a16 16 0 0 1-32 0c0-8 4-13 8-17 0 6 3 9 6 10-2-9 0-18 2-25z" fill="#fff"/><path d="M32 30c3 5 8 8 8 15a8 8 0 0 1-16 0c0-5 3-8 5-10 0 3 1 5 3 5-1-4-1-7 0-10z" fill="#ffb199"/></svg>
+    <h2 id="doneTitle">Session terminée</h2>
+    <p id="doneMsg"></p>
+    <div class="tiles" id="doneTiles"></div>
+    <button class="btn" id="doneBtn">Retour aux decks</button>
+  </div>
+</section>
+<canvas id="confetti" class="hide"></canvas>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:up .25s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:24px}}
+.sheet h3{font-size:22px;margin-bottom:12px}
+.sheet label{display:block;font-size:14px;font-weight:700;margin:12px 0 6px}
+.sheet .row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}.sheet .row .btn{flex:1}
+.sheet p{color:var(--mut);margin:6px 0}
+.sw{display:flex;gap:8px;flex-wrap:wrap}.sw button{width:40px;height:40px;min-height:40px;border-radius:12px;border:3px solid transparent}.sw button.on{border-color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pbar{height:10px;background:var(--card);border-radius:6px;overflow:hidden;margin:14px 0 6px}.pbar i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+.danger{background:var(--lrn)!important;color:#fff!important}
+.found{background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0}
+.found div{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:3px 0}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;font-weight:600;z-index:40;max-width:90vw;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+<div class="modal hide" id="modal"><div class="sheet" id="sheet"></div></div>
+<div id="toast"></div>
+
+<script src="lib/purify.js"></script>
+<script src="lib/fflate.js"></script>
+<script src="lib/fzstd.js"></script>
+<script src="core.js"></script>
+<script src="anki.js"></script>
+<script src="local.js"></script>
+<script src="app.js"></script>
+<script>
+{
+const B = window.KiokuBackup, t = m => { const e = document.getElementById('toast'); e.textContent = m; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 3000); };
+document.getElementById('bkExp').onclick = async () => { try { await B.exportBackup(); } catch (e) { t("L'export a échoué : " + e.message); } };
+document.getElementById('bkImp').onclick = () => { const f = document.getElementById('bkFile'); f.value = ''; f.click(); };
+document.getElementById('bkFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (!confirm('Restaurer cette sauvegarde ? Les decks actuellement sur ce téléphone seront remplacés.')) return;
+  try { await B.restoreBackup(f); } catch (err) { t('Restauration impossible : ' + err.message); }
+};
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+}
+</script>
+</body>
+</html>
