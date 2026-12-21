@@ -237,7 +237,7 @@ function renderHome() {
   const box = $('decks');
   if (!S.loaded) { box.innerHTML = ''; return; }
   if (!nDecks) {
-    box.innerHTML = `<div class="empty"><h3>Aucun deck pour l'instant</h3><p>Exporte ton deck depuis Anki sur ordinateur :</p><ol><li>Fichier › Exporter…</li><li>Format « Paquet de deck Anki (.apkg) »</li><li>Coche « Inclure la progression » et « Inclure les médias »</li></ol><button class="btn hot" data-act="import">Importer un fichier .apkg</button></div>`;
+    box.innerHTML = `<div class="empty"><h3>Aucun deck pour l'instant</h3><p>Récupère toute ta bibliothèque Anki en une fois, avec ta progression :</p><ol><li>Dans Anki : Fichier › Exporter…</li><li>Format « Collection Anki (.colpkg) », avec les médias</li><li>Mets le fichier sur ton téléphone et importe-le ici</li></ol><button class="btn hot" data-act="import">Importer depuis Anki</button></div>`;
     return;
   }
   box.innerHTML = sortedDecks().map(d => {
@@ -678,6 +678,19 @@ function getSQL() {
 }
 const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', mp3: 'audio/mpeg', ogg: 'audio/ogg', oga: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', webm: 'video/webm' };
 
+function importMenu() {
+  if (!S.loaded) return toast('Patiente, tes données se chargent…');
+  openSheet(`<h3>Importer depuis Anki</h3>
+    <div class="found" style="padding:14px 16px"><b style="font-size:17px">Toute ma collection</b>
+    <p>Tous tes decks d'un coup, avec ta progression, ton historique, tes réglages par jour, tes images et tes sons.</p>
+    <p style="font-size:14px"><b>Anki sur ordinateur :</b> Fichier › Exporter… › format « Collection Anki (.colpkg) » › coche « Inclure les médias ».<br><b>AnkiDroid :</b> menu ⋮ de la liste des decks › Exporter… › « Collection Anki (.colpkg) » › coche « Inclure les médias ».</p>
+    <button class="btn hot" data-act="pick" style="width:100%;margin-top:6px">Choisir un fichier .colpkg</button></div>
+    <div class="found" style="padding:14px 16px"><b style="font-size:17px">Un seul deck</b>
+    <p style="font-size:14px">Fichier › Exporter… › « Paquet de deck Anki (.apkg) » › coche « Inclure la progression » et « Inclure les médias ».</p>
+    <button class="btn ghost" data-act="pick" style="width:100%;margin-top:6px;background:var(--bg)">Choisir un fichier .apkg</button></div>
+    <p style="font-size:13px">Si tu réimportes un deck qui existe déjà dans Kioku, il est remplacé par la nouvelle version.</p>
+    <div class="row"><button class="btn ghost" data-act="close">Annuler</button></div>`);
+}
 function pickFile() {
   if (!S.loaded) return toast('Patiente, tes données se chargent…');
   if (S.loadErr) return toast("Connexion impossible : l'import est désactivé pour l'instant.");
@@ -705,7 +718,7 @@ function showImportSummary(P) {
   const studied = P.cards.filter(c => c.type !== 0).length;
   const exists = P.decks.filter(d => S.decks['d' + d.ankiId]);
   openSheet(`<h3>Prêt à importer</h3>
-    <div class="found">${P.decks.map(d => `<div><span>${esc(d.name)}</span><b>${byDeck[d.ankiId] || 0}</b></div>`).join('')}</div>
+    <p>${plural(P.decks.length, 'deck trouvé', 'decks trouvés')} :</p><div class="found" style="max-height:40vh;overflow:auto">${P.decks.map(d => `<div><span>${esc(d.name)}</span><b>${byDeck[d.ankiId] || 0}</b></div>`).join('')}</div>
     <p>${plural(P.cards.length, 'carte', 'cartes')} dont ${studied} déjà étudiée${studied > 1 ? 's' : ''}, ${plural(P.revlog.length, 'révision', 'révisions')} dans l'historique, ${plural(Object.keys(P.media).length, 'fichier média', 'fichiers médias')}.</p>
     ${exists.length ? `<p><b>${exists.map(d => esc(d.name)).join(', ')}</b> ${exists.length > 1 ? 'existent' : 'existe'} déjà et ${exists.length > 1 ? 'seront remplacés' : 'sera remplacé'} par cette version.</p>` : ''}
     <div class="row"><button class="btn ghost" data-act="close">Annuler</button><button class="btn hot" id="goImp">Importer</button></div>`);
@@ -812,7 +825,7 @@ async function doImport(P, prog) {
   let colorIdx = Object.keys(S.decks).length;
   for (const d of P.decks) {
     const id = 'd' + d.ankiId;
-    const deck = { name: d.name, ankiId: d.ankiId, color: COLORS[colorIdx++ % COLORS.length], newPerDay: 20, revPerDay: 200, created: now };
+    const deck = { name: d.name, ankiId: d.ankiId, color: COLORS[colorIdx++ % COLORS.length], newPerDay: d.newPerDay ?? 20, revPerDay: d.revPerDay ?? 200, created: now };
     await put(col('media').doc(id), { deck: id, map: mediaMap });
     await put(col('decks').doc(id), deck);
     S.media[id] = mediaMap; S.decks[id] = Object.assign({ id }, deck);
@@ -828,12 +841,13 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-study],[data-edit],[data-v]');
   if (!t) return;
   if (t.dataset.act === 'close') closeSheet();
-  else if (t.dataset.act === 'import') pickFile();
+  else if (t.dataset.act === 'import') importMenu();
+  else if (t.dataset.act === 'pick') { closeSheet(); pickFile(); }
   else if (t.dataset.study) startStudy([t.dataset.study]);
   else if (t.dataset.edit) editDeck(t.dataset.edit);
   else if (t.dataset.v) go(t.dataset.v);
 });
-$('importBtn').onclick = pickFile;
+$('importBtn').onclick = importMenu;
 $('studyAll').onclick = () => startStudy(sortedDecks().map(d => d.id));
 $('statsDeck').onchange = renderStats;
 $('showBtn').onclick = flip;

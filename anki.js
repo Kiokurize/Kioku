@@ -57,7 +57,16 @@
           const cfg = pbRead(r.config || new Uint8Array());
           models[r.ntid].tmpls[r.ord] = { name: r.name, qfmt: pbStr(cfg, 1), afmt: pbStr(cfg, 2) };
         }
-        for (const r of rows(db, 'select id,name from decks')) decks[r.id] = { name: String(r.name).split('\x1f').join('::') };
+        const confs = {};
+        if (hasTable(db, 'deck_config')) for (const r of rows(db, 'select id,config from deck_config')) {
+          const c = pbRead(r.config || new Uint8Array());
+          confs[r.id] = { n: pbNum(c, 9), r: pbNum(c, 10) };
+        }
+        for (const r of rows(db, 'select id,name,kind from decks')) {
+          let conf = null;
+          try { const k = pbRead(r.kind || new Uint8Array()); if (k[1] && k[1][0] instanceof Uint8Array) conf = confs[pbNum(pbRead(k[1][0]), 1)] || null; } catch (e) { }
+          decks[r.id] = { name: String(r.name).split('\x1f').join('::'), conf };
+        }
       } else {
         const ms = JSON.parse(col.models || '{}');
         for (const id in ms) {
@@ -68,8 +77,11 @@
             tmpls: (m.tmpls || []).sort((a, b) => a.ord - b.ord).map(t => ({ name: t.name, qfmt: t.qfmt, afmt: t.afmt }))
           };
         }
-        const ds = JSON.parse(col.decks || '{}');
-        for (const id in ds) decks[id] = { name: ds[id].name };
+        const ds = JSON.parse(col.decks || '{}'), dc = JSON.parse(col.dconf || '{}');
+        for (const id in ds) {
+          const c = dc[ds[id].conf];
+          decks[id] = { name: ds[id].name, conf: c ? { n: c.new && c.new.perDay, r: c.rev && c.rev.perDay } : null };
+        }
       }
       const notes = rows(db, 'select id,mid,tags,flds from notes').map(n => ({
         id: String(n.id), mid: String(n.mid), tags: String(n.tags || '').trim(), flds: String(n.flds).split('\x1f')
@@ -101,7 +113,11 @@
       }
       // Ne garder que les decks qui ont des cartes
       const used = new Set(cards.map(c => c.did));
-      const deckList = Object.keys(decks).filter(id => used.has(id)).map(id => ({ ankiId: id, name: decks[id].name }));
+      const deckList = Object.keys(decks).filter(id => used.has(id)).map(id => ({
+        ankiId: id, name: decks[id].name,
+        newPerDay: decks[id].conf && Number.isFinite(decks[id].conf.n) ? decks[id].conf.n : 20,
+        revPerDay: decks[id].conf && Number.isFinite(decks[id].conf.r) && decks[id].conf.r > 0 ? decks[id].conf.r : 200
+      }));
       // Cartes dans un deck inconnu -> deck "Importé"
       for (const id of used) if (!decks[id]) deckList.push({ ankiId: id, name: 'Importé' });
       return { crt, models, decks: deckList, notes, cards, revlog, media };
