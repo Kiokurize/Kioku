@@ -35,7 +35,9 @@
   }
 
   function parse(bytes, { SQL, unzipSync, zstd }) {
-    const files = unzipSync(bytes);
+    // Fichier de collection brut (collection.anki2), copié directement depuis le dossier d'Anki
+    const isSqlite = bytes.length > 16 && new TextDecoder().decode(bytes.subarray(0, 15)) === 'SQLite format 3';
+    const files = isSqlite ? { 'collection.anki2': bytes } : unzipSync(bytes);
     let colBytes = files['collection.anki21b'];
     if (colBytes) colBytes = zstd(colBytes);
     else colBytes = files['collection.anki21'] || files['collection.anki2'];
