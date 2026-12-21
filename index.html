@@ -97,7 +97,8 @@ h1,h2,h3{line-height:1.08;margin:0}
 .legend{font-size:13px;color:var(--mut);display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
 .legend b{font-weight:800}
 </style>
-<div id="installBar" class="hide" style="background:var(--card);border-radius:18px;padding:14px 16px;margin:12px 0 0;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap"><span style="font-weight:600">Installe Kioku sur ton téléphone pour l'ouvrir comme une vraie appli, même sans réseau.</span><button class="btn hot" id="installBtn">Installer Kioku</button></div>
+<button id="upd" class="hide btn hot" style="width:100%;margin:12px 0 0">Nouvelle version de Kioku prête : touche pour l'appliquer</button>
+  <div id="installBar" class="hide" style="background:var(--card);border-radius:18px;padding:14px 16px;margin:12px 0 0;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap"><span style="font-weight:600">Installe Kioku sur ton téléphone pour l'ouvrir comme une vraie appli, même sans réseau.</span><button class="btn hot" id="installBtn">Installer Kioku</button></div>
   <div class="sec"><h2>Mes decks</h2><button class="btn ghost" id="importBtn">+ Importer</button></div>
   <div class="decks" id="decks"></div>
   <div class="legend"><span><b class="c-n">bleu</b> nouvelles</span><span><b class="c-l">rouge</b> en apprentissage</span><span><b class="c-r">vert</b> à réviser</span></div>
@@ -137,6 +138,7 @@ h1,h2,h3{line-height:1.08;margin:0}
   <div class="panel"><h3>État de tes cartes</h3><div class="states" id="states"></div><div class="states-l" id="statesL"></div><p class="note">Une carte devient « mûre » quand son intervalle dépasse 21 jours.</p></div>
   <div class="panel" id="backup"><h3>Sauvegarde</h3><p class="note" style="margin:0 0 12px">Tes decks et ta progression sont enregistrés uniquement sur ce téléphone. Exporte une sauvegarde de temps en temps (vers Google Drive par exemple) pour ne rien perdre si tu changes de téléphone.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="bkExp">Exporter une sauvegarde</button><button class="btn ghost" id="bkImp" style="background:var(--bg)">Restaurer une sauvegarde</button></div><input type="file" id="bkFile" class="hide"></div>
+  <p style="text-align:center;font-size:13px;color:var(--mut);margin:18px 0">Kioku · version du 21/12/2026 à 15:43</p>
 </main>
 
 <style>
@@ -263,7 +265,18 @@ document.getElementById('bkFile').onchange = async e => {
   if (!confirm('Restaurer cette sauvegarde ? Les decks actuellement sur ce téléphone seront remplacés.')) return;
   try { await B.restoreBackup(f); } catch (err) { t('Restauration impossible : ' + err.message); }
 };
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+if ('serviceWorker' in navigator) addEventListener('load', async () => {
+  try {
+    const hadCtl = !!navigator.serviceWorker.controller;
+    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    reg.update().catch(() => { });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadCtl) return;
+      const u = document.getElementById('upd'); u.classList.remove('hide');
+    });
+  } catch (e) { }
+});
+document.getElementById('upd').onclick = () => location.reload();
 // Bouton d'installation (Chrome Android)
 let deferred = null;
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
