@@ -688,11 +688,6 @@ function importMenu() {
     <div class="found" style="padding:14px 16px"><b style="font-size:17px">Un seul deck</b>
     <p style="font-size:14px">Fichier › Exporter… › « Paquet de deck Anki (.apkg) » › coche « Inclure la progression » et « Inclure les médias ».</p>
     <button class="btn ghost" data-act="pick" style="width:100%;margin-top:6px;background:var(--bg)">Choisir un fichier .apkg</button></div>
-    <details class="found" style="padding:14px 16px;display:block"><summary style="font-weight:700;cursor:pointer;min-height:28px">L'export d'Anki plante ?</summary>
-    <p style="font-size:14px">Tu peux importer directement le fichier de collection d'Anki, sans exporter. Ferme d'abord Anki complètement, puis récupère le fichier <b>collection.anki2</b> :</p>
-    <p style="font-size:14px"><b>Windows :</b> tape <code>%APPDATA%\Anki2</code> dans l'explorateur, ouvre le dossier de ton profil (souvent « Utilisateur 1 »).<br><b>Mac :</b> ~/Library/Application Support/Anki2/ton profil.<br><b>AnkiDroid :</b> dossier AnkiDroid (Réglages › Avancé › « Dossier AnkiDroid » indique où il est).</p>
-    <p style="font-size:14px">Ta progression et tes decks sont récupérés, mais pas les images ni les sons : la voix du téléphone lira les cartes.</p>
-    <button class="btn ghost" data-act="pick" style="width:100%;margin-top:6px;background:var(--bg)">Choisir collection.anki2</button></details>
     <p style="font-size:13px">Si tu réimportes un deck qui existe déjà dans Kioku, il est remplacé par la nouvelle version.</p>
     <div class="row"><button class="btn ghost" data-act="close">Annuler</button></div>`);
 }
@@ -714,7 +709,7 @@ $('file').addEventListener('change', async e => {
     showImportSummary(P);
   } catch (err) {
     console.error(err); S.importing = false;
-    openSheet(`<h3>Import impossible</h3><p>Ce fichier n'a pas pu être lu. Vérifie que c'est bien un fichier Anki (.colpkg, .apkg ou collection.anki2).</p><p style="font-size:13px">${esc(err.message || err)}</p><div class="row"><button class="btn" data-act="close">Fermer</button></div>`);
+    openSheet(`<h3>Import impossible</h3><p>Ce fichier n'a pas pu être lu. Vérifie que c'est bien un paquet Anki (.apkg ou .colpkg).</p><p style="font-size:13px">${esc(err.message || err)}</p><div class="row"><button class="btn" data-act="close">Fermer</button></div>`);
   }
 });
 function showImportSummary(P) {
