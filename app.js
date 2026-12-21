@@ -240,15 +240,62 @@ function renderHome() {
     box.innerHTML = `<div class="empty"><h3>Aucun deck pour l'instant</h3><p>Récupère toute ta bibliothèque Anki en une fois, avec ta progression :</p><ol><li>Dans Anki : Fichier › Exporter…</li><li>Format « Collection Anki (.colpkg) », avec les médias</li><li>Mets le fichier sur ton téléphone et importe-le ici</li></ol><button class="btn hot" data-act="import">Importer depuis Anki</button></div>`;
     return;
   }
-  box.innerHTML = sortedDecks().map(d => {
-    const c = counts[d.id], parts = d.name.split('::'), nm = parts.pop(), path = parts.join(' › ');
-    const total = deckCards(d.id).length;
-    const chip = (v, cls) => `<span class="${v ? cls : 'c-z'}">${v}</span>`;
-    return `<div class="deck"><i class="bar" style="background:${esc(d.color || COLORS[0])}"></i>
-      <button class="go" data-study="${esc(d.id)}"><span class="nm">${esc(nm)}<small>${path ? esc(path) + ' · ' : ''}${plural(total, 'carte', 'cartes')}</small></span>
+  const chip = (v, cls) => `<span class="${v ? cls : 'c-z'}">${v}</span>`;
+  const DOTS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const row = (n, depth) => {
+    const ids = subtreeIds(n), kids = [...n.kids.values()];
+    const c = ids.reduce((a, id) => ({ n: a.n + counts[id].n, l: a.l + counts[id].l, r: a.r + counts[id].r }), { n: 0, l: 0, r: 0 });
+    const total = ids.reduce((a, id) => a + deckCards(id).length, 0);
+    const color = (n.deck || S.decks[ids[0]] || {}).color || COLORS[0];
+    const folded = S.fold.has(n.path);
+    const sub = plural(total, 'carte', 'cartes') + (kids.length ? ' · ' + plural(kids.length, 'sous-deck', 'sous-decks') : '');
+    const tog = kids.length ? `<button class="tog ${folded ? '' : 'open'}" data-fold="${esc(n.path)}" aria-label="${folded ? 'Déplier' : 'Replier'} ${esc(n.name)}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>` : '<span class="tog"></span>';
+    return `<div class="deck${depth ? ' child' : ''}" style="margin-left:${depth * 18}px"><i class="bar" style="background:${esc(color)}"></i>${tog}
+      <button class="go" data-study="${esc(n.path)}"><span class="nm">${esc(n.name)}<small>${sub}</small></span>
       <span class="cnt">${chip(c.n, 'c-n')}${chip(c.l, 'c-l')}${chip(c.r, 'c-r')}</span></button>
-      <button class="more" data-edit="${esc(d.id)}" aria-label="Réglages du deck ${esc(nm)}"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button></div>`;
-  }).join('');
+      <button class="more" ${n.deck ? `data-edit="${esc(n.deck.id)}"` : `data-group="${esc(n.path)}"`} aria-label="Réglages de ${esc(n.name)}">${DOTS}</button></div>` +
+      (kids.length && !folded ? kids.map(k => row(k, depth + 1)).join('') : '');
+  };
+  box.innerHTML = [...deckTree().kids.values()].map(n => row(n, 0)).join('');
+}
+
+// Arborescence des decks à partir des noms Anki « Parent::Enfant »
+function deckTree() {
+  const root = { kids: new Map(), path: '' };
+  for (const d of sortedDecks()) {
+    let n = root, path = '';
+    for (const p of d.name.split('::')) {
+      path = path ? path + '::' + p : p;
+      if (!n.kids.has(p)) n.kids.set(p, { name: p, path, kids: new Map(), deck: null });
+      n = n.kids.get(p);
+    }
+    n.deck = d;
+  }
+  return root;
+}
+function subtreeIds(n) { const out = []; (function w(x) { if (x.deck) out.push(x.deck.id); x.kids.forEach(w); })(n); return out; }
+function idsForPath(path) { return Object.values(S.decks).filter(d => d.name === path || d.name.startsWith(path + '::')).map(d => d.id); }
+function findNode(path) { let n = deckTree(); for (const p of path.split('::')) { n = n.kids.get(p); if (!n) return null; } return n; }
+S.fold = new Set((() => { try { return JSON.parse(localStorage.getItem('kioku_replies') || '[]'); } catch (e) { return []; } })());
+function toggleFold(path) {
+  S.fold.has(path) ? S.fold.delete(path) : S.fold.add(path);
+  try { localStorage.setItem('kioku_replies', JSON.stringify([...S.fold])); } catch (e) { }
+  renderHome();
+}
+function editGroup(path) {
+  const n = findNode(path); if (!n) return;
+  const ids = subtreeIds(n), total = ids.reduce((a, id) => a + deckCards(id).length, 0);
+  openSheet(`<h3>${esc(n.name)}</h3><p>${plural(ids.length, 'sous-deck', 'sous-decks')}, ${plural(total, 'carte', 'cartes')}. Pour régler un sous-deck, utilise son propre menu ⋮.</p>
+    <div class="row"><button class="btn ghost" data-act="close">Fermer</button></div>
+    <div class="row"><button class="btn ghost" id="gDel">Supprimer tout le groupe</button></div>`);
+  let armed = false;
+  $('gDel').onclick = async () => {
+    const b = $('gDel');
+    if (!armed) { armed = true; b.classList.add('danger'); b.textContent = `Confirmer : supprimer ${plural(ids.length, 'deck', 'decks')} et ${plural(total, 'carte', 'cartes')}`; return; }
+    b.disabled = true; b.textContent = 'Suppression…';
+    try { for (const id of ids) await deleteDeck(id); closeSheet(); renderAll(); toast('Groupe supprimé'); }
+    catch (e) { console.error(e); b.disabled = false; b.textContent = 'Réessayer la suppression'; toast(errMsg(e)); }
+  };
 }
 
 // ---------------------------------------------------------------------
@@ -256,9 +303,11 @@ function renderHome() {
 // ---------------------------------------------------------------------
 function renderStats() {
   const sel = $('statsDeck'), keep = sel.value;
-  sel.innerHTML = '<option value="">Tous les decks</option>' + sortedDecks().map(d => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('');
-  sel.value = S.decks[keep] ? keep : '';
-  const deckIds = sel.value ? [sel.value] : Object.keys(S.decks);
+  const opts = [];
+  (function w(n, depth) { n.kids.forEach(k => { opts.push(`<option value="${esc(k.path)}">${'\u00a0\u00a0\u00a0'.repeat(depth)}${esc(k.name)}</option>`); w(k, depth + 1); }); })(deckTree(), 0);
+  sel.innerHTML = '<option value="">Tous les decks</option>' + opts.join('');
+  sel.value = keep && idsForPath(keep).length ? keep : '';
+  const deckIds = sel.value ? idsForPath(sel.value) : Object.keys(S.decks);
   const sk = streak(), now = Date.now(), today = Core.dayOf(now);
   const te = dayEntry(today) || { n: 0, ok: 0, ms: 0 };
   let n30 = 0, ok30 = 0;
@@ -838,12 +887,14 @@ async function doImport(P, prog) {
 //  Événements
 // ---------------------------------------------------------------------
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-study],[data-edit],[data-v]');
+  const t = e.target.closest('[data-act],[data-study],[data-edit],[data-group],[data-fold],[data-v]');
   if (!t) return;
   if (t.dataset.act === 'close') closeSheet();
   else if (t.dataset.act === 'import') importMenu();
   else if (t.dataset.act === 'pick') { closeSheet(); pickFile(); }
-  else if (t.dataset.study) startStudy([t.dataset.study]);
+  else if (t.dataset.fold) toggleFold(t.dataset.fold);
+  else if (t.dataset.group) editGroup(t.dataset.group);
+  else if (t.dataset.study) startStudy(idsForPath(t.dataset.study));
   else if (t.dataset.edit) editDeck(t.dataset.edit);
   else if (t.dataset.v) go(t.dataset.v);
 });

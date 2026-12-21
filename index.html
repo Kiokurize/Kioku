@@ -78,16 +78,20 @@ h1,h2,h3{line-height:1.08;margin:0}
 .sec{display:flex;justify-content:space-between;align-items:center;margin:26px 0 10px}
 .sec h2{font-size:22px;letter-spacing:-.01em}
 .decks{display:grid;gap:10px}
-.deck{display:grid;grid-template-columns:6px minmax(0,1fr) auto;align-items:center;gap:12px;background:var(--card);border-radius:var(--r);padding:12px 6px 12px 0;overflow:hidden;transition:transform .12s}
+.deck{display:grid;grid-template-columns:6px 30px minmax(0,1fr) auto;align-items:center;gap:12px;background:var(--card);border-radius:var(--r);padding:12px 6px 12px 0;overflow:hidden;transition:transform .12s}
 .deck:active{transform:scale(.985)}
 .deck .bar{align-self:stretch;border-radius:0 6px 6px 0}
 .deck .nm{font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.deck .nm small{display:block;font-weight:500;font-size:13px;color:var(--mut)}
+.deck .nm small{display:block;font-weight:500;font-size:13px;color:var(--mut);white-space:normal}
 .deck .cnt{display:flex;gap:6px;font-weight:800;font-size:15px}
 .deck .cnt span{min-width:30px;text-align:center;border-radius:9px;padding:3px 6px}
 .c-n{color:var(--new)}.c-l{color:var(--lrn)}.c-r{color:var(--rev)}.c-z{color:var(--mut);opacity:.5}
 .deck .more{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:var(--mut)}
 .deck .go{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;text-align:left;padding:0;border-radius:12px}
+.deck{gap:6px}.deck .go{margin-left:2px}
+.deck .tog{width:30px;height:44px;min-height:44px;display:grid;place-items:center;color:var(--mut);padding:0}
+.deck .tog svg{transition:transform .15s}.deck .tog.open svg{transform:rotate(90deg)}
+.deck.child{background:transparent;border:1px solid var(--line)}
 .empty{background:var(--card);border-radius:24px;padding:24px;text-align:left}
 .empty h3{font-size:20px;margin-bottom:8px}.empty ol{padding-left:20px;margin:8px 0 16px;color:var(--mut)}
 .legend{font-size:13px;color:var(--mut);display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
