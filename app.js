@@ -104,12 +104,29 @@ function limits(deckId) {
 function deckCounts(deckId) { return Core.counts(deckCards(deckId), Date.now(), limits(deckId)); }
 function sortedDecks() { return Object.values(S.decks).sort((a, b) => a.name.localeCompare(b.name, 'fr')); }
 
+// Un jour compte dans la série seulement si toutes les cartes du jour ont été faites (c = 1).
+// Les jours enregistrés avant cette règle (sans champ c) comptent s'il y a eu des révisions.
+const dayCounts = e => !!e && (e.c === 1 || (e.c === undefined && e.n > 0));
+function remainingToday() {
+  let r = 0;
+  for (const id in S.decks) { const c = deckCounts(id); r += c.n + c.l + c.r; }
+  return r;
+}
+function updateCompletion() {
+  if (!S.loaded || S.loadErr || !Object.keys(S.decks).length) return;
+  const day = Core.dayOf(Date.now()), [m, dd] = ym(day);
+  const c = remainingToday() === 0 ? 1 : 0;
+  const mo = S.months[m] = S.months[m] || { d: {} }; mo.d = mo.d || {};
+  const e = mo.d[dd];
+  if (!e) { if (c) { mo.d[dd] = { n: 0, ok: 0, nw: 0, ms: 0, dk: {}, c: 1 }; saveDay(day); } return; }
+  if (e.c !== c) { e.c = c; saveDay(day); }
+}
 function activeDays() {
   const set = new Map();
   for (const m in S.months) {
     const [y, mo] = m.split('-').map(Number);
     const d = S.months[m].d || {};
-    for (const dd in d) if (d[dd].n > 0) set.set(Core.dayOf(new Date(y, mo - 1, +dd, 12).getTime()), d[dd]);
+    for (const dd in d) if (dayCounts(d[dd])) set.set(Core.dayOf(new Date(y, mo - 1, +dd, 12).getTime()), d[dd]);
   }
   return set;
 }
@@ -189,6 +206,7 @@ function ringSvg(pct) {
   return `<svg width="96" height="96" viewBox="0 0 96 96"><circle cx="48" cy="48" r="${r}" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="10"/><circle cx="48" cy="48" r="${r}" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}" style="transition:stroke-dashoffset .6s"/></svg>`;
 }
 function renderHome() {
+  updateCompletion();
   const sk = streak(), today = Core.dayOf(Date.now());
   $('streakNum').textContent = sk.cur;
   $('streakLbl').textContent = sk.cur > 1 ? 'jours de série' : 'jour de série';
@@ -203,15 +221,16 @@ function renderHome() {
   let w = '';
   for (let k = 0; k < 7; k++) {
     const d = monday + k;
-    w += `<div class="${d === today ? 'today' : d > today ? 'fut' : ''}"><i class="${sk.days.has(d) ? 'on' : ''}">${FLAME_MINI}</i>${L[k]}</div>`;
+    const part = !sk.days.has(d) && (dayEntry(d)?.n || 0) > 0;
+    w += `<div class="${d === today ? 'today' : d > today ? 'fut' : ''}"><i class="${sk.days.has(d) ? 'on' : part ? 'part' : ''}">${FLAME_MINI}</i>${L[k]}</div>`;
   }
   $('week').innerHTML = w;
   const nDecks = Object.keys(S.decks).length;
   let msg;
   if (!S.loaded) msg = 'Chargement de tes decks…';
   else if (!nDecks) msg = 'Importe un deck Anki pour commencer.';
-  else if (rem > 0) msg = (sk.cur > 0 && !sk.today ? 'Révise aujourd\'hui pour garder ta série. ' : '') + `Encore ${plural(rem, 'carte', 'cartes')} aujourd'hui.`;
-  else msg = done ? "Tout est révisé pour aujourd'hui. Bravo !" : "Rien à réviser pour l'instant.";
+  else if (rem > 0) msg = `Encore ${plural(rem, 'carte', 'cartes')} aujourd'hui. ` + (sk.cur > 0 ? `Termine-les toutes pour garder ta série de ${plural(sk.cur, 'jour', 'jours')}.` : 'Termine-les toutes pour lancer ta série.');
+  else msg = done ? "Tout est révisé pour aujourd'hui : ta série est validée !" : "Rien à réviser aujourd'hui : ta série est validée.";
   $('todayMsg').textContent = msg;
   $('studyAll').classList.toggle('hide', rem === 0);
 
@@ -521,6 +540,7 @@ function grade(ease, btn) {
   e.n++; if (ease > 1) e.ok++; e.ms += took; if (prev.t === 0) e.nw = (e.nw || 0) + 1;
   const dk = e.dk[c.deck] = e.dk[c.deck] || { n: 0, r: 0 };
   if (prev.t === 0) dk.n++; else if (prev.t === 2) dk.r++;
+  e.c = remainingToday() === 0 ? 1 : 0;
   SES.undo.push({ c, prev, before, day, from: SES.from, sinceNew: SES.prevSinceNew, stats: [SES.done, SES.ok, SES.ms, SES.combo, SES.best] });
   if (SES.undo.length > 30) SES.undo.shift();
   SES.done++; SES.ms += took;
@@ -557,12 +577,14 @@ function closeStudy() {
   renderAll();
 }
 function finish() {
-  const sk = streak(), gained = SES.done > 0 && !SES.streakBefore.today;
+  updateCompletion();
+  const sk = streak(), gained = sk.today && !SES.streakBefore.today, rem = remainingToday();
   $('study').classList.add('hide');
   const d = $('done'); d.classList.remove('hide');
   const acc = SES.done ? Math.round(SES.ok / SES.done * 100) : 0;
   $('doneTitle').textContent = gained ? `${plural(sk.cur, 'jour', 'jours')} de série !` : SES.done ? 'Session terminée' : 'Tout est à jour';
   $('doneMsg').textContent = gained ? (sk.cur > 1 ? 'Ta série continue. À demain !' : 'Ta série commence aujourd\'hui. À demain !') :
+    rem > 0 ? `Encore ${plural(rem, 'carte', 'cartes')} à faire aujourd'hui pour valider ta série.` :
     SES.done ? (SES.best >= 5 ? `Meilleur combo : ${SES.best} bonnes réponses d'affilée.` : 'Bien joué, reviens demain pour la suite.') : "Rien d'autre à réviser pour le moment.";
   const mins = Math.max(SES.done ? 1 : 0, Math.round(SES.ms / 60000));
   $('doneTiles').innerHTML = `<div><b>${SES.done}</b><span>${SES.done > 1 ? 'cartes' : 'carte'}</span></div><div><b>${acc} %</b><span>réussite</span></div><div><b>${mins}</b><span>min</span></div>`;
